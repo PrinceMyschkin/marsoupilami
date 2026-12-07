@@ -2,7 +2,7 @@
 // Path tracer lifecycle (start / stop / re-bake / light sync), cooperative GPU scheduling and its GUI folder.
 import * as THREE from 'three';
 import { WebGLPathTracer } from 'three-gpu-pathtracer';
-import { params, qs, state } from '../state.js';
+import { qs, state } from '../state.js';
 import { camera, controls, renderer } from '../render/scene.js';
 import { gui } from '../ui/gui.js';
 import { pt, ptStatsEl } from './pt-state.js';
@@ -95,6 +95,7 @@ function startPathTrace(){
   pt.stats.bakeMs = +bakeMs.toFixed(1);
   pt.enabled = true;
   pt.building = false;
+  if (ptCtl) { ptCtl.enabled = true; gui?.controllersRecursive().forEach(c=>c.updateDisplay()); }
   pt.lightSig = ptLightSig();
   pt.lastCam = ptCamKey();
   pt.nextSubmitAt = 0;
@@ -133,7 +134,6 @@ pt.stop = stopPathTrace;
 // use a conservative heuristic: assume GPU time is at least max(cpuMs, 8 ms) × 2
 // and skip frames the same way.
 const PT_FRAME_MS = 1000 / 60;
-let cPtTrans = null;
 function applyPtTiles(reset=true){
   const n = Math.max(1, Math.min(16, Math.round(pt.tiles)));
   pt.tiles = n;
@@ -151,13 +151,8 @@ function applyPtBounces(reset=true){
 // transmissive surface crossings (refraction / travel through a medium). The
 // shader decrements the path-loop index so these steps do not consume the
 // regular `bounces` budget. It is not a total path-length cap and not a subset
-// of `bounces`. Two interfaces per water pillow, so 8 layers need ~16+.
+// of `bounces`.
 function applyPtTransBounces(reset=true){
-  if (pt.transAuto){
-    const L = params.pillows ? params.layers : 0;
-    pt.transmissiveBounces = Math.max(16, 2*L);
-    cPtTrans?.updateDisplay();
-  }
   if (!pt.pathTracer) return;
   pt.pathTracer.transmissiveBounces = pt.useTransmission ? pt.transmissiveBounces : 0;
   if (reset) pt.pathTracer.reset();
@@ -269,17 +264,24 @@ function tickPathTrace(){
   setPtStats(`Path trace · ${spp} sample${samples===1?'':'s'}${pauseLbl}${compiling} · ${Math.round(pt.stats.triangles).toLocaleString()} tris`);
 }
 
+// Scene defaults. Applied here, after pt-state is created, so the panel cannot
+// keep an older cached 5 / 16. ?ptTiles, ?ptBounces and ?ptTransBounces still win.
+if (!qs.has('ptTiles')) pt.tiles = 12;
+if (!qs.has('ptBounces')) pt.bounces = 15;
+if (!qs.has('ptTransBounces')) pt.transmissiveBounces = 15;
+pt.transAuto = false;
+
 const ptCtl = { enabled: false };
-const fPT = gui.addFolder('Path trace');
+const fPT = gui.addFolder('Path Trace').close();
 fPT.add(ptCtl, 'enabled').name('Path trace').onChange(v => {
   if (v) startPathTrace(); else stopPathTrace();
   ptCtl.enabled = pt.enabled;
 });
-fPT.add(pt, 'tiles', 1, 16, 1).name('tiles').onChange(() => applyPtTiles(true));
+fPT.add(pt, 'tiles', 1, 16, 1).name('Tiles').onChange(() => applyPtTiles(true));
 fPT.add(pt, 'budgetMs', 4, 48, 1).name('GPU budget (ms)');
-fPT.add(pt, 'bounces', 1, 64, 1).name('bounces').onChange(() => applyPtBounces(true));
-cPtTrans = fPT.add(pt, 'transmissiveBounces', 0, 64, 1).name('transmissive bounces').onChange(() => { pt.transAuto = false; applyPtTransBounces(true); });
-fPT.add(pt, 'pauseUnfocused').name('pause when unfocused');
+fPT.add(pt, 'bounces', 1, 64, 1).name('Bounces').onChange(() => applyPtBounces(true));
+fPT.add(pt, 'transmissiveBounces', 0, 64, 1).name('Transmissive bounces').onChange(() => { pt.transAuto = false; applyPtTransBounces(true); });
+fPT.add(pt, 'pauseUnfocused').name('Pause when unfocused');
 
 window.addEventListener('blur', () => { pt.unfocused = true; });
 window.addEventListener('focus', () => { pt.unfocused = false; });
