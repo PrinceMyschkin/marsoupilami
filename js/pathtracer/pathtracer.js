@@ -2,7 +2,7 @@
 // Path tracer lifecycle (start / stop / re-bake / light sync), cooperative GPU scheduling and its GUI folder.
 import * as THREE from 'three';
 import { WebGLPathTracer } from 'three-gpu-pathtracer';
-import { params, qs, state } from '../state.js';
+import { qs, state } from '../state.js';
 import { camera, controls, renderer } from '../render/scene.js';
 import { gui } from '../ui/gui.js';
 import { pt, ptStatsEl } from './pt-state.js';
@@ -151,12 +151,8 @@ function applyPtBounces(reset=true){
 // transmissive surface crossings (refraction / travel through a medium). The
 // shader decrements the path-loop index so these steps do not consume the
 // regular `bounces` budget. It is not a total path-length cap and not a subset
-// of `bounces`. Two interfaces per water pillow, so 8 layers need ~16+.
+// of `bounces`.
 function applyPtTransBounces(reset=true){
-  if (pt.transAuto){
-    const L = params.pillows ? params.layers : 0;
-    pt.transmissiveBounces = Math.max(16, 2*L);
-  }
   if (!pt.pathTracer) return;
   pt.pathTracer.transmissiveBounces = pt.useTransmission ? pt.transmissiveBounces : 0;
   if (reset) pt.pathTracer.reset();
@@ -269,10 +265,16 @@ function tickPathTrace(){
 }
 
 const ptCtl = { enabled: false };
-gui.add(ptCtl, 'enabled').name('Path trace').onChange(v => {
+const fPT = gui.addFolder('Path Trace').close();
+fPT.add(ptCtl, 'enabled').name('Path trace').onChange(v => {
   if (v) startPathTrace(); else stopPathTrace();
   ptCtl.enabled = pt.enabled;
 });
+fPT.add(pt, 'tiles', 1, 16, 1).name('Tiles').onChange(() => applyPtTiles(true));
+fPT.add(pt, 'budgetMs', 4, 48, 1).name('GPU budget (ms)');
+fPT.add(pt, 'bounces', 1, 64, 1).name('Bounces').onChange(() => applyPtBounces(true));
+fPT.add(pt, 'transmissiveBounces', 0, 64, 1).name('Transmissive bounces').onChange(() => { pt.transAuto = false; applyPtTransBounces(true); });
+fPT.add(pt, 'pauseUnfocused').name('Pause when unfocused');
 
 window.addEventListener('blur', () => { pt.unfocused = true; });
 window.addEventListener('focus', () => { pt.unfocused = false; });
