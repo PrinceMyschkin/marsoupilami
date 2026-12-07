@@ -264,6 +264,13 @@ function tickPathTrace(){
   setPtStats(`Path trace · ${spp} sample${samples===1?'':'s'}${pauseLbl}${compiling} · ${Math.round(pt.stats.triangles).toLocaleString()} tris`);
 }
 
+// Scene defaults. Applied here, after pt-state is created, so the panel cannot
+// keep an older cached 5 / 16. ?ptTiles, ?ptBounces and ?ptTransBounces still win.
+if (!qs.has('ptTiles')) pt.tiles = 12;
+if (!qs.has('ptBounces')) pt.bounces = 15;
+if (!qs.has('ptTransBounces')) pt.transmissiveBounces = 15;
+pt.transAuto = false;
+
 const ptCtl = { enabled: false };
 const fPT = gui.addFolder('Path Trace').close();
 fPT.add(ptCtl, 'enabled').name('Path trace').onChange(v => {
