@@ -95,6 +95,7 @@ function startPathTrace(){
   pt.stats.bakeMs = +bakeMs.toFixed(1);
   pt.enabled = true;
   pt.building = false;
+  if (ptCtl) { ptCtl.enabled = true; gui?.controllersRecursive().forEach(c=>c.updateDisplay()); }
   pt.lightSig = ptLightSig();
   pt.lastCam = ptCamKey();
   pt.nextSubmitAt = 0;
@@ -133,7 +134,6 @@ pt.stop = stopPathTrace;
 // use a conservative heuristic: assume GPU time is at least max(cpuMs, 8 ms) × 2
 // and skip frames the same way.
 const PT_FRAME_MS = 1000 / 60;
-let cPtTrans = null;
 function applyPtTiles(reset=true){
   const n = Math.max(1, Math.min(16, Math.round(pt.tiles)));
   pt.tiles = n;
@@ -156,7 +156,6 @@ function applyPtTransBounces(reset=true){
   if (pt.transAuto){
     const L = params.pillows ? params.layers : 0;
     pt.transmissiveBounces = Math.max(16, 2*L);
-    cPtTrans?.updateDisplay();
   }
   if (!pt.pathTracer) return;
   pt.pathTracer.transmissiveBounces = pt.useTransmission ? pt.transmissiveBounces : 0;
@@ -270,16 +269,10 @@ function tickPathTrace(){
 }
 
 const ptCtl = { enabled: false };
-const fPT = gui.addFolder('Path trace');
-fPT.add(ptCtl, 'enabled').name('Path trace').onChange(v => {
+gui.add(ptCtl, 'enabled').name('Path trace').onChange(v => {
   if (v) startPathTrace(); else stopPathTrace();
   ptCtl.enabled = pt.enabled;
 });
-fPT.add(pt, 'tiles', 1, 16, 1).name('tiles').onChange(() => applyPtTiles(true));
-fPT.add(pt, 'budgetMs', 4, 48, 1).name('GPU budget (ms)');
-fPT.add(pt, 'bounces', 1, 64, 1).name('bounces').onChange(() => applyPtBounces(true));
-cPtTrans = fPT.add(pt, 'transmissiveBounces', 0, 64, 1).name('transmissive bounces').onChange(() => { pt.transAuto = false; applyPtTransBounces(true); });
-fPT.add(pt, 'pauseUnfocused').name('pause when unfocused');
 
 window.addEventListener('blur', () => { pt.unfocused = true; });
 window.addEventListener('focus', () => { pt.unfocused = false; });
